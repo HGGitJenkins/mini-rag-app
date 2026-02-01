@@ -1,7 +1,13 @@
-from fastapi import FastAPI,APIRouter,Depends,UploadFile, File
+from fastapi import FastAPI,APIRouter,Depends,UploadFile, status
+from fastapi.responses import JSONResponse
 import os
 from helpers.config import get_settings, Settings
-from controllers import DataController
+from controllers import DataController, ProjectController
+import aiofiles
+from models import ResponseSignal
+import logging
+
+logger = logging.getLogger("uvicorn.error")
 
 
 data_router = APIRouter(
@@ -9,10 +15,42 @@ data_router = APIRouter(
     tags=["api_v1","data"]
 )
 
+data_controller = DataController()
+
 @data_router.post("/upload/{project_id}")
 async def upload_data(project_id: str,file:UploadFile, app_settings:Settings =Depends(get_settings)):
     #Validate file
-    is_valid=DataController.validate_uploaded_file(file=file)
-    return is_valid
+    
+    
+    is_valid,result_signal = data_controller.validate_uploaded_file(file=file)
+
+    if not is_valid:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"message": f"File validation failed: {result_signal}"}
+        )
+    
+    project_dir_path = ProjectController().get_project_path(project_id=project_id)
+    file_path =data_controller.generate_unique_filename(original_file_name=file.filename, project_id=project_id)
+     
+
+    try:
+        async with aiofiles.open(file_path, 'wb') as out_file:
+                while chunk := await file.read(app_settings.FILE_DEFAULT_CHUNCK_SIZE):  # Read file in  chunks
+                    await out_file.write(chunk)
+    except Exception as e:
+        logger.error(f"Error uploading file: {str(e)}")
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"message": ResponseSignal.FILE_UPLOAD_FAILED.value}
+        )
+    
+    
+    return JSONResponse(  
+        content={"message": ResponseSignal.FILE_UPLOAD_SUCCESS.value}
+        )
+
+
+  
 
 
