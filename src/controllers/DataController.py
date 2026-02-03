@@ -1,6 +1,6 @@
 from .BaseController import BaseController
 from fastapi import FastAPI,APIRouter,Depends,UploadFile
-from models import ResponseSignal
+from models import ResponseSignal, ProcessingEnum
 from .ProjectController import ProjectController
 import re
 import os
@@ -21,7 +21,7 @@ class DataController(BaseController):
 
         return True, ResponseSignal.FILE_UPLOAD_SUCCESS.value
 
-    def generate_unique_filename(self, original_file_name: str, project_id:str) -> str:
+    def generate_unique_filepath(self, original_file_name: str, project_id:str) -> str:
         random_key=self.generate_random_string()
         project_path=ProjectController().get_project_path(project_id=project_id)
         cleaned_file_name=self.clean_file_name(original_file_name)
@@ -30,7 +30,7 @@ class DataController(BaseController):
         while os.path.exists(new_file_path):
             random_key=self.generate_random_string()
             new_file_path=os.path.join(project_path, f"{random_key}_{cleaned_file_name}")
-        return new_file_path
+        return new_file_path,random_key+"_"+cleaned_file_name
         
     
     def clean_file_name(self, original_file_name: str) -> str:
